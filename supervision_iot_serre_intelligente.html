@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Supervision IoT — Serre Intelligente</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <style>
+    :root {
+      --bg: #f3f7f4;
+      --surface: #ffffff;
+      --surface-alt: #ebf3ee;
+      --primary: #14532d;
+      --primary-soft: #16a34a;
+      --warn: #d97706;
+      --danger: #dc2626;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #d5e2d9;
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 20px 18px 40px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.5rem;
+      color: var(--primary);
+      letter-spacing: -0.02em;
+    }
+
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .btn:hover { background: var(--surface-alt); }
+    .btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    .status-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 18px;
+      border-radius: var(--radius);
+      background: #dcfce7;
+      color: #14532d;
+      border: 1px solid #86efac;
+      margin-bottom: 20px;
+      font-weight: 600;
+      font-size: 0.92rem;
+      transition: all 0.25s ease;
+    }
+
+    .status-bar.warn { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+    .status-bar.error { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
+    .status-bar.offline { background: #e2e8f0; color: #334155; border-color: #cbd5e1; }
+
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: currentColor;
+      margin-right: 8px;
+      animation: pulse 1.8s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.9); }
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow);
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+
+    .card:hover { transform: translateY(-2px); border-color: #94bfa2; }
+    .card.warn { border-top: 4px solid var(--warn); }
+    .card.danger { border-top: 4px solid var(--danger); }
+    .card.ok { border-top: 4px solid var(--primary-soft); }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .card-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+
+    .badge {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      color: var(--primary);
+    }
+
+    .badge.warn { background: #fef3c7; color: #92400e; }
+    .badge.danger { background: #fee2e2; color: #991b1b; }
+
+    .kpi-value {
+      font-size: 2.1rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin: 6px 0;
+    }
+
+    .kpi-sub {
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .gauge-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .gauge-wrap {
+      position: relative;
+      width: 78px;
+      height: 78px;
+      flex-shrink: 0;
+    }
+
+    .gauge-wrap svg {
+      transform: rotate(-90deg);
+      width: 78px;
+      height: 78px;
+    }
+
+    .gauge-text {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.92rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 16px;
+    }
+
+    @media (max-width: 880px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+
+    .chart-box {
+      position: relative;
+      height: 300px;
+      margin-top: 10px;
+    }
+
+    .actuators {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .act-pill {
+      padding: 12px;
+      border-radius: 10px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      font-size: 0.85rem;
+    }
+
+    .act-pill strong {
+      display: block;
+      margin-top: 2px;
+      font-size: 0.95rem;
+    }
+
+    .act-pill.on { background: #dcfce7; border-color: #86efac; color: #14532d; }
+    .act-pill.alert-on { background: #fee2e2; border-color: #fca5a5; color: #991b1b; }
+
+    .log-list {
+      list-style: none;
+      padding: 0;
+      margin: 12px 0 0;
+      max-height: 195px;
+      overflow-y: auto;
+    }
+
+    .log-item {
+      padding: 8px 10px;
+      border-left: 3px solid var(--primary-soft);
+      background: #f8fafc;
+      border-radius: 6px;
+      margin-bottom: 8px;
+      font-size: 0.82rem;
+    }
+
+    .log-item.warn { border-left-color: var(--warn); background: #fffbeb; }
+    .log-item.danger { border-left-color: var(--danger); background: #fef2f2; }
+
+    .log-time {
+      font-weight: 700;
+      color: var(--muted);
+      margin-right: 6px;
+    }
+
+    footer {
+      margin-top: 20px;
+      text-align: center;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>Serre Intelligente — Supervision IoT</h1>
+        <p>ESP32 (Wokwi) → Firebase Realtime Database → Dashboard Temps Réel</p>
+      </div>
+      <div class="controls">
+        <button id="btnDemo" class="btn" type="button">Mode Démo</button>
+        <button id="btnSpike" class="btn" type="button" style="display:none;">Simuler Alerte 42 °C</button>
+      </div>
+    </header>
+
+    <div id="statusBar" class="status-bar offline">
+      <span><span class="dot"></span><span id="statusText">En attente de données Firebase...</span></span>
+      <span id="lastUpdate">Dernière mise à jour : —</span>
+    </div>
+
+    <section class="kpi-grid">
+      <article id="cardTemp" class="card ok">
+        <div class="card-header">
+          <span class="card-title">Température Air</span>
+          <span id="badgeTemp" class="badge">Normal</span>
+        </div>
+        <div class="kpi-value"><span id="valTemp">--</span> °C</div>
+        <div class="kpi-sub">Seuil attention : 32 °C · Critique : 38 °C</div>
+      </article>
+
+      <article id="cardHum" class="card ok">
+        <div class="card-header">
+          <span class="card-title">Humidité Air</span>
+          <span id="badgeHum" class="badge">Normal</span>
+        </div>
+        <div class="gauge-row">
+          <div>
+            <div class="kpi-value"><span id="valHum">--</span> %</div>
+            <div class="kpi-sub">Seuil max : 85 %</div>
+          </div>
+          <div class="gauge-wrap">
+            <svg viewBox="0 0 80 80">
+              <circle cx="40" cy="40" r="32" fill="none" stroke="#e2e8f0" stroke-width="8" />
+              <circle id="ringHum" cx="40" cy="40" r="32" fill="none" stroke="#16a34a" stroke-width="8" stroke-linecap="round" stroke-dasharray="201" stroke-dashoffset="201" />
+            </svg>
+            <div id="gHumText" class="gauge-text">--%</div>
+          </div>
+        </div>
+      </article>
+
+      <article id="cardSoil" class="card ok">
+        <div class="card-header">
+          <span class="card-title">Humidité Sol</span>
+          <span id="badgeSoil" class="badge">Normal</span>
+        </div>
+        <div class="gauge-row">
+          <div>
+            <div class="kpi-value"><span id="valSoil">--</span> %</div>
+            <div class="kpi-sub">Irrigation si &lt; 35 %</div>
+          </div>
+          <div class="gauge-wrap">
+            <svg viewBox="0 0 80 80">
+              <circle cx="40" cy="40" r="32" fill="none" stroke="#e2e8f0" stroke-width="8" />
+              <circle id="ringSoil" cx="40" cy="40" r="32" fill="none" stroke="#0284c7" stroke-width="8" stroke-linecap="round" stroke-dasharray="201" stroke-dashoffset="201" />
+            </svg>
+            <div id="gSoilText" class="gauge-text">--%</div>
+          </div>
+        </div>
+      </article>
+
+      <article id="cardLight" class="card ok">
+        <div class="card-header">
+          <span class="card-title">Luminosité</span>
+          <span id="badgeLight" class="badge">Normal</span>
+        </div>
+        <div class="gauge-row">
+          <div>
+            <div class="kpi-value"><span id="valLight">--</span> %</div>
+            <div class="kpi-sub">Capteur LDR (GPIO 35)</div>
+          </div>
+          <div class="gauge-wrap">
+            <svg viewBox="0 0 80 80">
+              <circle cx="40" cy="40" r="32" fill="none" stroke="#e2e8f0" stroke-width="8" />
+              <circle id="ringLight" cx="40" cy="40" r="32" fill="none" stroke="#d97706" stroke-width="8" stroke-linecap="round" stroke-dasharray="201" stroke-dashoffset="201" />
+            </svg>
+            <div id="gLightText" class="gauge-text">--%</div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="main-grid">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Évolution Temporelle (20 dernières mesures)</span>
+          <span id="deviceIdBadge" class="badge">Appareil : —</span>
+        </div>
+        <div class="chart-box">
+          <canvas id="telemetryChart"></canvas>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Actionneurs &amp; Alertes</span>
+          <span id="alertCountBadge" class="badge">0 alerte</span>
+        </div>
+
+        <div class="actuators">
+          <div id="actIrrigation" class="act-pill">
+            Pompe d'irrigation
+            <strong id="actIrrigationVal">ARRÊT</strong>
+          </div>
+          <div id="actLed" class="act-pill">
+            LED d'alerte locale
+            <strong id="actLedVal">ÉTEINTE</strong>
+          </div>
+        </div>
+
+        <ul id="alertLog" class="log-list">
+          <li class="log-item">Aucune alerte enregistrée.</li>
+        </ul>
+      </div>
+    </section>
+
+    <footer>
+      Projet IoT Cloud — Remplacez <code>firebaseConfig</code> dans ce fichier par vos identifiants Firebase Realtime Database.
+    </footer>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. CONFIGURATION FIREBASE (A REMPLACER PAR VOS IDENTIFIANTS)
+    // =========================================================================
+    const firebaseConfig = {
+  apiKey: "AIzaSyAq6joJ6nxbO4O4Tm3M9r-gaSZ1hi9G0As",
+  authDomain: "iot-serre-anasfarhati.firebaseapp.com",
+  databaseURL: "https://iot-serre-anasfarhati-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "iot-serre-anasfarhati",
+  storageBucket: "iot-serre-anasfarhati.firebasestorage.app",
+  messagingSenderId: "715566101508",
+  appId: "1:715566101508:web:adcb0870b532d7fdb77151",
+  measurementId: "G-HQN28TXSLQ"
+    };
+
+    const CIRCUMFERENCE = 2 * Math.PI * 32; // ~201.06
+    const MAX_POINTS = 20;
+    let demoTimer = null;
+    let forceSpike = false;
+    let alertHistory = [];
+
+    // =========================================================================
+    // 2. INITIALISATION CHART.JS
+    // =========================================================================
+    const ctx = document.getElementById("telemetryChart").getContext("2d");
+    const telemetryChart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: "Température (°C)",
+            data: [],
+            borderColor: "#dc2626",
+            backgroundColor: "rgba(220, 38, 38, 0.1)",
+            tension: 0.35,
+            fill: false,
+            borderWidth: 2
+          },
+          {
+            label: "Humidité Air (%)",
+            data: [],
+            borderColor: "#16a34a",
+            backgroundColor: "rgba(22, 163, 74, 0.08)",
+            tension: 0.35,
+            fill: false,
+            borderWidth: 2
+          },
+          {
+            label: "Humidité Sol (%)",
+            data: [],
+            borderColor: "#0284c7",
+            backgroundColor: "rgba(2, 132, 199, 0.08)",
+            tension: 0.35,
+            fill: false,
+            borderWidth: 2
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 300 },
+        scales: {
+          y: { beginAtZero: true, suggestedMax: 100 }
+        },
+        plugins: {
+          legend: { position: "bottom" }
+        }
+      }
+    });
+
+    // =========================================================================
+    // 3. FONCTIONS DE MISE A JOUR UI
+    // =========================================================================
+    function setGauge(ringId, textId, value, color) {
+      const safeVal = typeof value === "number" ? Math.max(0, Math.min(100, value)) : 0;
+      const offset = CIRCUMFERENCE * (1 - safeVal / 100);
+      const ring = document.getElementById(ringId);
+      ring.style.strokeDasharray = CIRCUMFERENCE;
+      ring.style.strokeDashoffset = offset;
+      ring.style.stroke = color;
+      document.getElementById(textId).textContent = typeof value === "number" ? Math.round(safeVal) + "%" : "--%";
+    }
+
+    function setCardState(cardId, badgeId, level, label) {
+      const card = document.getElementById(cardId);
+      const badge = document.getElementById(badgeId);
+      card.className = "card " + (level === "danger" ? "danger" : level === "warn" ? "warn" : "ok");
+      badge.className = "badge " + (level === "danger" ? "danger" : level === "warn" ? "warn" : "");
+      badge.textContent = label;
+    }
+
+    function pushAlertLog(messages, status) {
+      if (!messages || !messages.length) return;
+      const now = new Date().toLocaleTimeString("fr-FR");
+      messages.forEach(msg => {
+        alertHistory.unshift({ time: now, msg, level: status === "ALERTE" || status === "ERREUR" ? "danger" : "warn" });
+      });
+      alertHistory = alertHistory.slice(0, 12);
+
+      const list = document.getElementById("alertLog");
+      list.innerHTML = alertHistory.map(a =>
+        `<li class="log-item ${a.level}"><span class="log-time">${a.time}</span>${a.msg}</li>`
+      ).join("");
+      document.getElementById("alertCountBadge").textContent = `${alertHistory.length} alerte${alertHistory.length > 1 ? "s" : ""}`;
+    }
+
+    function renderTelemetry(data) {
+      if (!data) return;
+      const s = data.sensors || {};
+      const act = data.actuators || {};
+      const status = data.status || "OK";
+      const timeLabel = new Date().toLocaleTimeString("fr-FR");
+
+      // Barre de statut
+      const bar = document.getElementById("statusBar");
+      const statusText = document.getElementById("statusText");
+      bar.className = "status-bar";
+      if (status === "ALERTE" || status === "ERREUR") {
+        bar.classList.add("error");
+        statusText.textContent = `Statut : ${status} — Action requise`;
+      } else if (status === "ATTENTION") {
+        bar.classList.add("warn");
+        statusText.textContent = `Statut : ${status} — Surveillance renforcée`;
+      } else {
+        statusText.textContent = "En ligne — Données nominales";
+      }
+      document.getElementById("lastUpdate").textContent = `Dernière mise à jour : ${timeLabel}`;
+      document.getElementById("deviceIdBadge").textContent = `Appareil : ${data.device_id || "—"}`;
+
+      // Temperature
+      const t = s.temperature_c;
+      document.getElementById("valTemp").textContent = typeof t === "number" ? t.toFixed(1) : "--";
+      if (typeof t !== "number") setCardState("cardTemp", "badgeTemp", "danger", "Erreur");
+      else if (t >= 38) setCardState("cardTemp", "badgeTemp", "danger", "Critique");
+      else if (t >= 32) setCardState("cardTemp", "badgeTemp", "warn", "Élevée");
+      else setCardState("cardTemp", "badgeTemp", "ok", "Normal");
+
+      // Humidite air
+      const h = s.humidity_pct;
+      document.getElementById("valHum").textContent = typeof h === "number" ? h.toFixed(1) : "--";
+      const humLvl = typeof h !== "number" ? "danger" : h >= 85 ? "warn" : "ok";
+      setCardState("cardHum", "badgeHum", humLvl, humLvl === "danger" ? "Erreur" : humLvl === "warn" ? "Élevée" : "Normal");
+      setGauge("ringHum", "gHumText", h, humLvl === "warn" ? "#d97706" : "#16a34a");
+
+      // Humidite sol
+      const soil = s.soil_moisture_pct;
+      document.getElementById("valSoil").textContent = typeof soil === "number" ? soil.toFixed(1) : "--";
+      const soilLvl = typeof soil === "number" && soil < 35 ? "warn" : "ok";
+      setCardState("cardSoil", "badgeSoil", soilLvl, soilLvl === "warn" ? "Sol sec" : "Optimal");
+      setGauge("ringSoil", "gSoilText", soil, soilLvl === "warn" ? "#d97706" : "#0284c7");
+
+      // Luminosite
+      const lum = s.light_pct;
+      document.getElementById("valLight").textContent = typeof lum === "number" ? lum.toFixed(1) : "--";
+      setGauge("ringLight", "gLightText", lum, "#d97706");
+
+      // Actionneurs
+      const irrigEl = document.getElementById("actIrrigation");
+      irrigEl.className = "act-pill" + (act.irrigation_on ? " on" : "");
+      document.getElementById("actIrrigationVal").textContent = act.irrigation_on ? "ACTIVE" : "ARRÊT";
+
+      const ledEl = document.getElementById("actLed");
+      ledEl.className = "act-pill" + (act.alert_led ? " alert-on" : "");
+      document.getElementById("actLedVal").textContent = act.alert_led ? "ALLUMÉE" : "ÉTEINTE";
+
+      // Journal alertes
+      if (Array.isArray(data.alerts) && data.alerts.length) {
+        pushAlertLog(data.alerts, status);
+      }
+
+      // Graphique
+      telemetryChart.data.labels.push(timeLabel);
+      telemetryChart.data.datasets[0].data.push(typeof t === "number" ? t : null);
+      telemetryChart.data.datasets[1].data.push(typeof h === "number" ? h : null);
+      telemetryChart.data.datasets[2].data.push(typeof soil === "number" ? soil : null);
+
+      if (telemetryChart.data.labels.length > MAX_POINTS) {
+        telemetryChart.data.labels.shift();
+        telemetryChart.data.datasets.forEach(ds => ds.data.shift());
+      }
+      telemetryChart.update();
+    }
+
+    // =========================================================================
+    // 4. ABONNEMENT TEMPS REEL FIREBASE
+    // =========================================================================
+    function initFirebase() {
+      if (!firebaseConfig.databaseURL || firebaseConfig.databaseURL.includes("VOTRE-PROJET")) {
+        document.getElementById("statusText").textContent = "Firebase non configuré — activez le Mode Démo pour tester";
+        return;
+      }
+      firebase.initializeApp(firebaseConfig);
+      const dbRef = firebase.database().ref("sensor_data/serre");
+      dbRef.on("value", (snapshot) => {
+        const data = snapshot.val();
+        if (data) renderTelemetry(data);
+      }, (err) => {
+        const bar = document.getElementById("statusBar");
+        bar.className = "status-bar error";
+        document.getElementById("statusText").textContent = "Erreur Firebase : " + err.message;
+      });
+    }
+
+    // =========================================================================
+    // 5. MODE DEMO INTERACTIF (HORS CONNEXION)
+    // =========================================================================
+    let demoStep = 0;
+    function emitDemoSample() {
+      demoStep += 1;
+      const baseTemp = forceSpike ? 42.3 : 24.5 + 2.5 * Math.sin(demoStep / 4) + (Math.random() - 0.5);
+      const temp = Number(baseTemp.toFixed(1));
+      const hum = Number((60 + 6 * Math.cos(demoStep / 5) + (Math.random() - 0.5)).toFixed(1));
+      const soil = forceSpike ? 28.0 : Number((52 - (demoStep % 6) * 4).toFixed(1));
+      const lum = Number((68 + 12 * Math.sin(demoStep / 6)).toFixed(1));
+
+      const alerts = [];
+      let status = "OK";
+      if (temp >= 38) { alerts.push("Surchauffe critique (>= 38 °C)"); status = "ALERTE"; }
+      const irrigationOn = soil < 35;
+      if (irrigationOn) {
+        alerts.push("Sol sec (< 35 %) — Irrigation ON");
+        if (status === "OK") status = "ATTENTION";
+      }
+
+      forceSpike = false;
+      renderTelemetry({
+        device_id: "ESP32_SERRE_DEMO",
+        timestamp: Math.floor(Date.now() / 1000),
+        sensors: { temperature_c: temp, humidity_pct: hum, soil_moisture_pct: soil, light_pct: lum },
+        actuators: { irrigation_on: irrigationOn, alert_led: status === "ALERTE" },
+        alerts,
+        status
+      });
+    }
+
+    document.getElementById("btnDemo").addEventListener("click", (e) => {
+      const btn = e.currentTarget;
+      const spikeBtn = document.getElementById("btnSpike");
+      if (demoTimer) {
+        clearInterval(demoTimer);
+        demoTimer = null;
+        btn.classList.remove("active");
+        btn.textContent = "Mode Démo";
+        spikeBtn.style.display = "none";
+      } else {
+        btn.classList.add("active");
+        btn.textContent = "Arrêter Démo";
+        spikeBtn.style.display = "inline-block";
+        emitDemoSample();
+        demoTimer = setInterval(emitDemoSample, 3000);
+      }
+    });
+
+    document.getElementById("btnSpike").addEventListener("click", () => {
+      forceSpike = true;
+      emitDemoSample();
+    });
+
+    initFirebase();
+  </script>
+</body>
+</html>
